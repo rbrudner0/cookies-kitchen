@@ -1,0 +1,17 @@
+# Local state and private settings
+*.sqlite*
+*.db*
+.topic*
+.env*
+*.pem
+*.key
+*.p12
+*.log
+*.bak
+backups/
+secrets/
+# Development
+.venv/
+__pycache__/
+*.py[cod]
+.DS_Store

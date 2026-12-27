@@ -1,0 +1,14 @@
+{
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+# Keep the original home-network address available for feeding.
+http://:8765 {
+	reverse_proxy 127.0.0.1:8766
+}
+
+https://{$COOKIE_HTTPS_HOST:localhost}:8443 {
+	tls internal
+	reverse_proxy 127.0.0.1:8766
+}

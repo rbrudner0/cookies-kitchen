@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up Admin | Cookie’s Kitchen</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:40px 16px;background:#fcf7ee;color:#392d26;font:17px/1.5 "Avenir Next","Helvetica Neue",Arial,sans-serif}
+main{max-width:480px;margin:auto;padding:clamp(20px,5vw,36px);border:1px solid #e8ddce;border-radius:24px;background:#fffdf8;box-shadow:0 6px 24px #ede4d6}
+h1{margin:16px 0 8px;font:700 38px/1.1 Georgia,serif;letter-spacing:-.035em}
+p{margin:8px 0 20px;color:#736458}
+a{color:#236454}
+label{display:block;margin-top:14px;font-weight:600}
+input,select,button{width:100%;min-height:44px;padding:10px 12px;font:inherit;border-radius:10px}
+input,select{margin-top:5px;border:1px solid #bcad9b;background:white;color:inherit}
+button{margin-top:20px;border:0;background:#236454;color:white;font-weight:700;cursor:pointer}
+button:disabled{opacity:.65;cursor:default}
+:focus-visible{outline:3px solid #bc682b;outline-offset:2px}
+#problem{color:#963816;margin:12px 0 0}
+</style>
+</head>
+<body>
+<main>
+  <a href="/">← Cookie’s Kitchen</a>
+  <h1>Set up Admin</h1>
+  <p>Choose the time zone for breakfast and dinner. Your password unlocks feeding logs and corrections.</p>
+  <form id="setup" method="post" action="/setup">
+    <label for="timeZone">Time zone</label>
+    <select id="timeZone" required disabled><option value="">Loading time zones…</option></select>
+    <p id="zoneNote" hidden>The server’s configuration sets this time zone.</p>
+    <label for="password">Admin password</label>
+    <input id="password" type="password" minlength="12" autocomplete="new-password" required
+           aria-describedby="passwordHint">
+    <small id="passwordHint">Use at least 12 characters and save it in your password manager.</small>
+    <label for="confirm">Confirm password</label>
+    <input id="confirm" type="password" minlength="12" autocomplete="new-password" required>
+    <button id="submit" disabled>Save setup</button>
+  </form>
+  <p id="problem" role="alert" hidden></p>
+</main>
+<script>
+const form = document.getElementById('setup');
+const zone = document.getElementById('timeZone');
+const password = document.getElementById('password');
+const confirmPassword = document.getElementById('confirm');
+const submit = document.getElementById('submit');
+const problem = document.getElementById('problem');
+
+function showProblem(text) {
+  problem.textContent = text;
+  problem.hidden = !text;
+}
+
+async function loadTimeZones() {
+  try {
+    const response = await fetch('/setup/time-zones');
+    if (!response.ok) {
+      form.hidden = true;
+      showProblem('Setup is unavailable. Return to Cookie’s Kitchen.');
+      return;
+    }
+    const settings = await response.json();
+    zone.options.length = 0;
+    for (const name of settings.timeZones) {
+      zone.add(new Option(name.replace(/_/g, ' '), name));
+    }
+    const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    zone.value = settings.default || (settings.timeZones.includes(browserZone) ? browserZone : 'UTC');
+    zone.disabled = settings.locked;
+    document.getElementById('zoneNote').hidden = !settings.locked;
+    submit.disabled = false;
+  } catch {
+    showProblem('Could not load time zones. Reload this page to try again.');
+  }
+}
+
+form.addEventListener('submit', async function (event) {
+  event.preventDefault();
+  if (submit.disabled) return;
+  showProblem('');
+  if (password.value !== confirmPassword.value) {
+    showProblem('The passwords do not match.');
+    confirmPassword.focus();
+    return;
+  }
+  submit.disabled = true;
+  try {
+    const response = await fetch('/setup', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({password: password.value, timeZone: zone.value}),
+    });
+    if (response.ok) {
+      form.reset();
+      window.location.replace('/');
+      return;
+    }
+    if (response.status === 409) {
+      form.reset();
+      form.hidden = true;
+      showProblem('Admin is already set up. Return to Cookie’s Kitchen and sign in with the saved password.');
+      return;
+    }
+    const data = await response.json();
+    showProblem(data.error || 'Could not save setup.');
+  } catch {
+    showProblem('Could not save setup. Try again.');
+  }
+  submit.disabled = false;
+});
+
+loadTimeZones();
+</script>
+</body>
+</html>

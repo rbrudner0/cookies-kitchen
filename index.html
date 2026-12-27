@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#fcf7ee">
+<title>Cookie’s Kitchen</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#392d26;--muted:#736458;--green:#236454;--line:#e8ddce}
+body{margin:0;background:#fcf7ee;color:var(--ink);font:17px/1.4 "Avenir Next","Helvetica Neue",Arial,sans-serif}
+main{max-width:1040px;padding:0 32px 18px;margin:auto}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;line-height:1.1;letter-spacing:-.035em}
+h1{font-size:36px;display:flex;align-items:center}
+h1 svg{width:42px;height:42px;margin-right:12px;color:#c96937;transform:rotate(-12deg)}
+button,input{font:inherit;color:inherit}
+button{background:#fffdf8;border:1px solid #ddd1c0;border-radius:14px;padding:10px 18px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-height:44px;-webkit-tap-highlight-color:transparent}
+button:disabled{cursor:default}
+button:not(:disabled):active{transform:translateY(2px)}
+button:focus-visible,input:focus-visible{outline:3px solid #bc682b;outline-offset:3px}
+button svg,.icon{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;margin-right:8px;flex:none}
+[hidden]{display:none!important}
+header,.row,.schedule,footer,.actions{display:flex;align-items:center}
+header,.row,.schedule{justify-content:space-between}
+header{padding:30px 0 24px;border-bottom:1px solid var(--line)}
+.actions button+button{margin-left:8px}
+.schedule{padding:26px 0 20px}
+.schedule h2,.schedule p{display:flex;align-items:center}
+.schedule h2{font-size:30px}
+.schedule .icon{width:30px;height:30px;color:#c27425;stroke-width:1.8;fill:#ffcf6d;margin-right:11px}
+#moon{color:#536798;fill:#b9c6ee}
+.schedule p,footer{color:var(--muted);font-weight:500}
+.cards{display:flex;justify-content:space-between}
+article{width:48.7%;text-align:center;border:1px solid var(--line);border-radius:30px;background:#fffefa;overflow:hidden;box-shadow:0 6px 0 #ede4d6,0 10px 22px #64431808}
+.scene{display:block;width:100%;height:clamp(188px,33vh,306px);background:#ffe4bf}
+#lily .scene{background:#d9ede2}
+.sleep,.done .awake{display:none}
+.done .sleep{display:inline}
+.info{padding:22px 26px 26px}
+h3{font-size:40px}
+.state{display:flex;align-items:center;justify-content:center;color:var(--muted);margin:7px 0 21px;font-size:18px}
+.state:before{content:'';width:10px;height:10px;background:#d9833a;border-radius:50%;margin-right:9px}
+.done .state:before{background:#428971}
+.done .state{color:var(--green)}
+.feed,.primary{color:white;background:var(--green);border:0}
+.feed{width:100%;font-size:23px;font-weight:700;padding:18px 6px;border-radius:17px}
+.box{display:inline-flex;align-items:center;justify-content:center;border:2.5px solid currentColor;width:26px;height:26px;border-radius:7px;margin-right:12px}
+.box svg{margin:0;visibility:hidden;stroke-width:3}
+.feed:disabled{background:#edeae4;color:#756f68}
+.done .feed{background:#e2f1e8;color:#215d4e}
+.done .box{background:#246753;color:white;border-color:#246753}
+.done .box svg{visibility:visible}
+.alert{font-size:14px;margin-top:10px;color:var(--muted)}
+.alert:empty{display:none}
+footer{justify-content:center;font-size:16px;margin-top:28px}
+#notice{background:#ffe8d5;padding:12px 15px;border-radius:14px;margin-bottom:16px;text-align:center;color:#793913}
+.overlay{position:fixed;inset:0;top:0;left:0;width:100%;height:100%;background:#2d211c77;display:flex;align-items:center;justify-content:center;padding:14px;z-index:1}
+.panel{border-radius:24px;padding:24px;background:#fffdf8;width:100%;max-width:490px;max-height:100%;overflow:auto;box-shadow:0 14px 54px #36281b35}
+.panel h2{font-size:29px}
+#close{font:28px Arial;padding:0;width:44px;border-radius:50%}
+.panel p,.panel form,.tabs{margin-top:16px}
+.panel p{color:var(--muted)}
+input{width:100%;padding:12px;border-radius:10px;border:1px solid #bcad9b;margin:7px 0 16px}
+.panel .primary,#older{width:100%;margin-top:5px}
+#problem{color:#963816}
+.tabs{display:flex;padding:4px;background:#f2ece1;border-radius:16px}
+.tabs button{width:50%;background:none;border:0}
+.tabs button[aria-pressed=true]{background:white;color:var(--green);box-shadow:0 1px 4px #432d1d18}
+ul{padding:0;list-style:none;margin:14px 0}
+li{padding:12px 0;border-bottom:1px solid var(--line)}
+li span{display:block;font-size:15px;color:var(--muted)}
+li .correction{color:#964c23}
+@media(max-height:700px) and (min-width:641px){
+ main{max-width:920px}header{padding:12px 0}h1{font-size:30px}.schedule{padding:12px 0}.schedule h2{font-size:25px}
+ .scene{height:clamp(130px,35vh,230px)}.info{padding:12px 20px 16px}h3{font-size:32px}
+ .state{margin:3px 0 11px;font-size:17px}.feed{padding:12px;font-size:21px}.alert{margin-top:5px}
+ footer{margin-top:16px}
+}
+@media(max-width:740px){
+ main{padding:0 16px 16px}h1{font-size:27px}h1 svg{width:30px;height:32px;margin-right:7px}
+ .actions button{padding:8px 11px;font-size:15px}.actions button svg{width:17px;margin-right:5px}
+}
+@media(max-width:640px){
+ header{padding:14px 0;flex-wrap:wrap}h1{font-size:25px}.schedule{padding:16px 0}.schedule h2{font-size:23px}
+ .schedule .icon{width:24px;height:24px;margin-right:6px}.schedule p{font-size:14px}
+ .cards{display:block}article{width:100%;border-radius:22px;display:flex;align-items:stretch}
+ article+article{margin-top:18px}.scene{width:41%;height:auto;min-height:160px}
+ .info{width:59%;padding:18px 10px}h3{font-size:30px}.state{font-size:14px;margin:5px 0 14px}
+ .state:before{width:7px;height:7px;margin-right:5px}.feed{font-size:17px;padding:13px 2px;border-radius:12px}
+ .box{width:20px;height:20px;margin-right:7px;border-width:2px;border-radius:6px}
+ .alert{font-size:12px}.unlocked .actions{margin:10px 0 0 auto}
+ footer{font-size:14px}.panel{padding:18px}
+}
+@media(max-height:550px) and (min-width:641px){
+ header{padding:6px 0}.schedule{padding:7px 0}.scene{height:32vh}
+ .info{padding:8px 16px 10px}.state{margin:2px 0 7px}footer{margin-top:12px}main{padding-bottom:5px}
+}
+@media(max-width:370px){h1{font-size:19px}h1 svg{width:24px;margin-right:4px}.actions button{padding:6px 8px;font-size:14px}.schedule p{font-size:12px}.feed{font-size:15px}.state{font-size:13px}}
+/* Let touch browsers collapse their toolbar without moving the dashboard. */
+@media (pointer:coarse), (max-width:1100px){
+ body{min-height:calc(100vh + 72px);min-height:calc(100dvh + 72px)}
+ main{position:-webkit-sticky;position:sticky;top:0}
+}
+</style>
+</head>
+<body>
+<main id="kitchen">
+<header>
+<h1><svg viewBox="0 0 44 44" fill="currentColor" aria-hidden="true">
+<ellipse cx="7" cy="17" rx="4.6" ry="6.6" transform="rotate(-24 7 17)"/>
+<ellipse cx="16" cy="9" rx="4.8" ry="7" transform="rotate(-10 16 9)"/>
+<ellipse cx="28" cy="9" rx="4.8" ry="7" transform="rotate(10 28 9)"/>
+<ellipse cx="37" cy="17" rx="4.6" ry="6.6" transform="rotate(24 37 17)"/>
+<path d="M22 18C15 18 13 24 8 29C2 37 10 43 17 40Q22 38 27 40C34 43 42 37 36 29C31 24 29 18 22 18Z"/>
+</svg>Cookie’s Kitchen</h1>
+<div class="actions">
+<button id="logs" hidden>Feeding logs</button>
+<button id="admin"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10" width="15" height="12" rx="3"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 15v2"/></svg><span id="adminText">Admin</span></button>
+</div>
+</header>
+<div class="schedule">
+<h2><svg class="icon" id="sun" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="6.5"/><path d="M14 1v3m0 20v3M1 14h3m20 0h3M5 5l2 2m14 14l2 2M5 23l2-2M21 7l2-2"/></svg>
+<svg class="icon" id="moon" viewBox="0 0 28 28" aria-hidden="true" style="display:none"><path d="M13 3A11 11 0 1 0 25 16 10 10 0 0 1 13 3Z"/><path d="M21 2v7m-3.5-3.5h7"/></svg>
+<span id="meal">Today’s meal</span></h2>
+<p id="date"></p>
+</div>
+<p id="notice" role="alert" hidden></p>
+<div class="cards">
+<article id="cookie" aria-labelledby="cookieName">
+<svg class="scene" viewBox="0 0 480 280" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+<circle cx="240" cy="171" r="151" fill="#ffce90"/>
+<g fill="#fff7e6"><path d="M-100 117H92Q105 116 100 104Q96 93 78 96C80 61 36 54 26 83Q0 74 -8 101H-100Z"/><path d="M378 78Q368 62 393 60Q408 26 434 52Q457 42 466 63H580V78Z"/></g>
+<g fill="#fffbed"><path d="M80 145q0 17-14 18 14 1 14 18 1-17 14-18-13-1-14-18M384 111q0 14-12 16 12 0 12 16 1-16 13-16-12-2-13-16M143 12q0 10-9 11 9 1 9 11 1-10 9-11-8-1-9-11"/></g>
+<path fill="#ebb27b" d="M-150 250V174Q5 143 113 218Q289 275 394 191Q508 133 660 185V250Z"/>
+<path fill="#f5ca9c" d="M-150 242H630V290H-150Z"/>
+<ellipse cx="240" cy="256" rx="166" ry="13" fill="#dca471"/>
+<g stroke="#49332a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+<path fill="#fffefa" d="M153 209Q105 176 125 111L122 46Q121 18 147 32L204 66Q240 56 276 66L333 32Q359 18 358 46L355 111Q375 176 327 209Q240 256 153 209Z"/>
+<path fill="#ffc489" stroke="none" d="M129 108L125 44Q125 25 144 33L206 70Q174 69 129 108M282 66L334 34Q355 23 355 46L353 101Q324 77 282 66M204 68Q210 100 220 92L224 65L233 64Q240 129 247 64L257 65Q270 125 277 69Q243 59 204 68M123 141l34 6-33 7M357 141l-34 6 33 7"/>
+<path fill="#ffab98" stroke="none" d="M140 87L138 47L176 69Z M340 87L342 47L304 69Z"/>
+<g class="awake" fill="#402e25"><ellipse cx="187" cy="135" rx="8.5" ry="12"/><ellipse cx="293" cy="135" rx="8.5" ry="12"/>
+<path stroke="#fff" stroke-width="5" d="M185 131h1M291 131h1"/></g>
+<path class="sleep" fill="none" d="M171 134q16 18 32 0M277 134q16 18 32 0"/>
+<g fill="#ffccba" stroke="none"><ellipse cx="176" cy="162" rx="15" ry="7"/><ellipse cx="304" cy="162" rx="15" ry="7"/></g>
+<path fill="#ef9179" stroke-width="3.5" d="M231 152q9-4 18 0 0 6-9 10-9-4-9-10Z"/>
+<path fill="none" stroke-width="4" d="M240 162q-8 17-22 7M240 162q8 17 22 7M151 163l-52-8M154 175l-46 12M329 163l52-8M326 175l46 12"/>
+<path fill="#fffefa" d="M120 242q-4-51 35-46q37 2 34 46q-2 20-37 16q-30 3-32-16Z M360 242q4-51-35-46q-37 2-34 46q2 20 37 16q30 3 32-16Z"/>
+<path fill="none" stroke-width="4" d="M142 255v-13M161 256v-13M338 255v-13M319 256v-13"/>
+<path fill="#73b8a1" d="M163 212H317L302 253Q299 262 285 262H195Q181 262 178 253Z"/>
+<rect x="158" y="200" width="164" height="17" rx="8" fill="#a5dfc1"/>
+<path stroke="none" fill="#fffae9" d="M240 251l-12-12q-4-12 12-7q16-5 12 7Z"/>
+</g></svg>
+<div class="info">
+<h3 id="cookieName">Cookie</h3>
+<p class="state" aria-live="polite">Checking…</p>
+<button class="feed" disabled><span class="box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 6"/></svg></span><span class="label">I fed Cookie</span></button>
+<p class="alert"></p>
+</div>
+</article>
+<article id="lily" aria-labelledby="lilyName">
+<svg class="scene" viewBox="0 0 480 280" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+<circle cx="240" cy="171" r="151" fill="#b2dac6"/>
+<g fill="#f4fcf5"><path d="M-100 78H97Q111 58 84 57C81 33 42 27 35 55Q23 48 10 61H-100Z"/><path d="M374 118Q368 101 394 99Q404 62 440 86Q460 75 472 100H580V118Z"/></g>
+<path fill="#92c3ae" d="M-150 250V162Q10 146 108 207Q253 264 396 193Q474 154 660 179V250Z"/>
+<g fill="#fffbed"><path d="M66 111q0 17-14 18 14 1 14 18 1-17 14-18-13-1-14-18M404 144q0 14-12 16 12 0 12 16 1-16 13-16-12-2-13-16M323 14q0 10-9 11 9 1 9 11 1-10 9-11-8-1-9-11"/></g>
+<path fill="#f5ca9c" d="M-150 242H630V290H-150Z"/>
+<ellipse cx="240" cy="256" rx="166" ry="13" fill="#dca471"/>
+<g stroke="#49332a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+<path fill="#85482e" d="M189 65Q154 39 129 74Q64 152 105 182Q126 202 155 170ZM291 65Q326 39 351 74Q416 152 375 182Q354 202 325 170Z"/>
+<path fill="#b97142" d="M136 141Q141 55 214 52Q202 44 211 39Q222 34 238 46Q245 26 260 33Q268 37 258 51Q339 56 344 141C364 200 311 229 240 229S116 200 136 141Z"/>
+<path fill="#965332" stroke="none" d="M141 136Q149 74 194 61C245 84 221 158 171 171Q152 175 138 161Z"/>
+<path stroke="#f1b979" stroke-width="10" d="M174 108l12-4M306 108l-12-4"/>
+<g class="awake" fill="#402e25"><ellipse cx="187" cy="135" rx="9" ry="12"/><ellipse cx="293" cy="135" rx="9" ry="12"/><path stroke="#fff" stroke-width="5" d="M185 131h1M291 131h1"/></g>
+<path class="sleep" fill="none" d="M171 134q16 18 32 0M277 134q16 18 32 0"/>
+<path stroke="none" fill="#ffdbad" d="M181 177Q181 153 210 150Q240 123 270 150Q299 153 299 177C298 224 182 224 181 177Z"/>
+<path fill="#f58b84" stroke-width="4" d="M224 172Q221 200 240 200Q259 200 256 172Z"/>
+<path fill="#402e25" d="M224 151C226 144 254 144 256 151Q256 160 240 165Q224 160 224 151Z"/>
+<path fill="none" stroke-width="4" d="M240 165Q231 184 213 171M240 165Q249 184 267 171"/>
+<path fill="#d99055" d="M120 242q-4-51 35-46q37 2 34 46q-2 20-37 16q-30 3-32-16Z M360 242q4-51-35-46q-37 2-34 46q2 20 37 16q30 3 32-16Z"/>
+<path fill="none" stroke-width="4" d="M142 255v-13M161 256v-13M338 255v-13M319 256v-13"/>
+<path fill="#eb8b6a" d="M163 212H317L302 253Q299 262 285 262H195Q181 262 178 253Z"/>
+<rect x="158" y="200" width="164" height="17" rx="8" fill="#ffb696"/>
+<path stroke="none" fill="#fffae9" d="M240 251l-12-12q-4-12 12-7q16-5 12 7Z"/>
+</g></svg>
+<div class="info">
+<h3 id="lilyName">Lily</h3>
+<p class="state" aria-live="polite">Checking…</p>
+<button class="feed" disabled><span class="box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 6"/></svg></span><span class="label">I fed Lily</span></button>
+<p class="alert"></p>
+</div>
+</article>
+</div>
+<footer><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2"/></svg><span id="timer">Checking the feeding log…</span></footer>
+</main>
+<div class="overlay" id="overlay" hidden>
+<section class="panel" role="dialog" aria-modal="true" aria-labelledby="title">
+<div class="row"><h2 id="title"></h2><button id="close" aria-label="Close">×</button></div>
+<form id="signin" hidden>
+<label for="password">Admin password</label>
+<input id="password" type="password" required autocomplete="current-password">
+<button class="primary" id="unlock">Unlock</button>
+</form>
+<div id="history" hidden>
+<div class="tabs"><button id="cookieLog">Cookie</button><button id="lilyLog">Lily</button></div>
+<ul id="entries" aria-live="polite"></ul>
+<button id="older" hidden>Load older meals</button>
+</div>
+<div id="confirm" hidden>
+<p id="question"></p>
+<p>This keeps the original entry and records the correction in the log.</p>
+<button id="undo" class="primary">Uncheck meal</button>
+</div>
+<p role="alert" id="problem" hidden></p>
+</section>
+</div>
+<script>
+(function(){
+ 'use strict';
+ var names={cookie:'Cookie',lily:'Lily'}, state=null, deadline=0, queue=[], busy=false;
+ var token='', lockTimer, modal='', previous, version=0, correction, logPet, cursor;
+ var adminLabel=el('adminText').textContent;
+ function el(id){return document.getElementById(id)}
+ function put(id,text){el(id).textContent=text}
+ function message(id,text){put(id,text);el(id).hidden=!text}
+
+ // Crop the empty sky at the sides of the illustrations on narrow screens.
+ function fitScenes(){
+  var view=window.matchMedia('(max-width:640px)').matches?'80 0 320 280':'0 0 480 280';
+  Object.keys(names).forEach(function(pet){
+   el(pet).querySelector('.scene').setAttribute('viewBox',view);
+  });
+ }
+ fitScenes();
+ window.addEventListener('resize',fitScenes);
+
+ function request(path,body,callback){
+  var xhr=new XMLHttpRequest();
+  xhr.open(body?'POST':'GET',path,true);
+  xhr.timeout=7000;
+  if(body){
+   var admin=path.indexOf('/admin/')===0;
+   xhr.setRequestHeader('X-Cookie-Action',admin?'admin':'feed');
+   if(admin && token)xhr.setRequestHeader('X-Admin-Token',token);
+  }
+  xhr.onloadend=function(){
+   var data;
+   try{data=JSON.parse(xhr.responseText)}catch(e){}
+   callback(xhr.status,data || {error:'Connection failed. Please try again.'});
+  };
+  xhr.send(body || null);
+ }
+
+ function render(){
+  var ready=state && Date.now()<deadline;
+  var dinner=ready && state.meal==='Dinner';
+  put('meal',ready?state.meal:'Today’s meal');
+  put('date',ready?state.date:'');
+  el('moon').style.display=dinner?'':'none';
+  el('sun').style.display=dinner?'none':'';
+  Object.keys(names).forEach(function(pet){
+   var card=el(pet), button=card.querySelector('button'), name=names[pet];
+   var info=ready && state.pets[pet], fed=info && info.fed;
+   var saving=queue.some(function(action){return action.pet===pet});
+   card.className=fed?'done':'';
+   var text=!ready?'Checking…':fed?'Fed at '+fed:'Waiting for '+state.meal.toLowerCase();
+   var line=card.querySelector('.state');
+   if(line.textContent!==text)line.textContent=text;
+   button.disabled=!ready || saving || (!!fed && !token);
+   card.querySelector('.label').textContent=saving?'Saving…':!ready?'Checking…':
+          fed?(token?'Uncheck '+name:name+' fed'):'I fed '+name;
+   card.querySelector('.alert').textContent=fed?(info.sent?'Alert sent to ntfy':'Phone alert pending…'):'';
+  });
+  updateTimer();
+ }
+ function updateTimer(){
+  if(!state){put('timer','Checking the feeding log…');return}
+  var mins=Math.max(0,Math.ceil((deadline-Date.now())/60000));
+  put('timer',(state.meal==='Breakfast'?'Dinner':'Breakfast')+' at '+state.next+
+      ' · '+Math.floor(mins/60)+'h '+mins%60+'m left');
+ }
+ // Queue taps behind any in-flight poll, keeping the original pet and meal.
+ function sync(){
+  if(busy)return;
+  busy=true;
+  var task=queue[0];
+  request(task?task.path:'/status',task?task.body:null,function(code,data){
+   busy=false;
+   if(task)queue.shift();
+   if(code===200 && data.pets){
+    state=data;
+    deadline=Date.now()+data.seconds*1000;
+    if(task && task.slot!==data.slot){
+     message('notice','The meal changed. Check with your household before feeding again.');
+    }else if(!task && el('notice').dataset.offline){
+     message('notice','');
+    }else if(task){message('notice','')}
+    delete el('notice').dataset.offline;
+   }else if(code===401 || code===409){
+    if(code===401)lock();
+    message('notice',data.error);
+    state=null;
+   }else{
+    state=null;
+    el('notice').dataset.offline='1';
+    message('notice','Can’t confirm the log. Check with your household before feeding.');
+   }
+   render();
+   if(queue.length || (task && !state))sync();
+  });
+ }
+ function refresh(){state=null;render();sync()}
+ Object.keys(names).forEach(function(pet){
+  el(pet).querySelector('button').onclick=function(){
+   if(!state || Date.now()>=deadline){refresh();return}
+   var info=state.pets[pet];
+   if(info.fed){
+    if(!token)return;
+    correction={pet:pet,slot:state.slot,path:'/admin/undo/'+pet,body:String(info.id)};
+    put('question','Uncheck '+names[pet]+'’s '+state.meal.toLowerCase()+' recorded at '+info.fed+'?');
+    openPanel('confirm','Correct a meal');
+   }else{
+    queue.push({pet:pet,slot:state.slot,path:'/feed/'+pet,body:state.slot});
+    render();sync();
+   }
+  };
+ });
+ el('undo').onclick=function(){
+  if(!token || !correction)return;
+  queue.push(correction);
+  closePanel();render();sync();
+ };
+
+ function openPanel(section,title){
+  previous=document.activeElement;
+  modal=section;
+  el('overlay').hidden=false;
+  el('kitchen').setAttribute('inert','');
+  el(section).hidden=false;
+  put('title',title);
+  el(section==='signin'?'password':'close').focus();
+ }
+ function closePanel(){
+  version++;
+  if(modal)el(modal).hidden=true;
+  modal='';
+  el('overlay').hidden=true;
+  el('kitchen').removeAttribute('inert');
+  el('password').value='';
+  el('unlock').disabled=false;
+  el('entries').textContent='';
+  correction=null;
+  message('problem','');
+  if(previous)previous.focus();
+  previous=null;
+ }
+ el('close').onclick=closePanel;
+ el('overlay').onclick=function(e){if(e.target===this)closePanel()};
+ document.addEventListener('keydown',function(e){
+  if(!modal)return;
+  if(e.key==='Escape')closePanel();
+  if(e.key==='Tab'){
+   var controls=Array.prototype.filter.call(el('overlay').querySelectorAll('button,input'),
+    function(node){return !node.disabled && node.offsetWidth>0});
+   var first=controls[0], last=controls[controls.length-1];
+   if(e.shiftKey && document.activeElement===first){e.preventDefault();last.focus()}
+   else if(!e.shiftKey && document.activeElement===last){e.preventDefault();first.focus()}
+  }
+ });
+ function adminMode(){
+  el('logs').hidden=!token;
+  el('kitchen').className=token?'unlocked':'';
+  put('adminText',token?'Lock':adminLabel);
+  render();
+ }
+ function lock(){
+  if(token)request('/admin/logout','logout',function(){});
+  token='';clearTimeout(lockTimer);
+  closePanel();adminMode();
+ }
+ el('admin').onclick=function(){
+  if(this.hasAttribute('data-setup')){window.location.href='/setup';return}
+  if(token)lock();else openPanel('signin','Admin access');
+ };
+ el('signin').onsubmit=function(e){
+  e.preventDefault();
+  var id=++version;
+  el('unlock').disabled=true;
+  request('/admin/login',el('password').value,function(code,data){
+   if(id!==version)return;
+   el('unlock').disabled=false;
+   if(code!==200 || !data.token){
+    message('problem',data.error);el('password').focus();return;
+   }
+   token=data.token;
+   lockTimer=setTimeout(lock,data.seconds*1000);
+   closePanel();adminMode();sync();
+  });
+  el('password').value='';
+ };
+ function addLine(parent,tag,text,style){
+  var child=document.createElement(tag);
+  child.textContent=text;
+  if(style)child.className=style;
+  parent.appendChild(child);
+ }
+ function loadLog(pet,more){
+  var id=++version, list=el('entries');
+  logPet=pet;
+  if(!more){cursor=null;list.textContent=''}
+  el('cookieLog').setAttribute('aria-pressed',pet==='cookie');
+  el('lilyLog').setAttribute('aria-pressed',pet==='lily');
+  el('older').hidden=true;
+  message('problem','');
+  request('/admin/log/'+pet,cursor?String(cursor):'latest',function(code,data){
+   if(id!==version)return;
+   if(code===401){lock();return}
+   if(code!==200 || !data.entries){message('problem',data.error);return}
+   if(!data.entries.length && !more)addLine(list,'li','No meals recorded for '+names[pet]+' yet.');
+   data.entries.forEach(function(entry){
+    var item=document.createElement('li');
+    addLine(item,'strong',entry.meal);
+    addLine(item,'span','Fed · '+entry.fed);
+    if(entry.undone)addLine(item,'span','Unchecked · '+entry.undone,'correction');
+    list.appendChild(item);
+   });
+   cursor=data.before;
+   el('older').hidden=!cursor;
+  });
+ }
+ el('logs').onclick=function(){openPanel('history','Feeding logs');loadLog('cookie')};
+ el('cookieLog').onclick=function(){loadLog('cookie')};
+ el('lilyLog').onclick=function(){loadLog('lily')};
+ el('older').onclick=function(){loadLog(logPet,true)};
+ window.addEventListener('pagehide',lock);
+ window.addEventListener('pageshow',refresh);
+ document.addEventListener('visibilitychange',function(){
+  if(document.hidden)lock();else refresh();
+ });
+ setInterval(function(){
+  if(state && Date.now()>=deadline)refresh();else updateTimer();
+ },1000);
+ setInterval(function(){if(!document.hidden)sync()},4000);
+ refresh();
+}());
+</script>
+</body>
+</html>
