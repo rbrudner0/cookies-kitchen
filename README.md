@@ -2,9 +2,20 @@
 
 A shared feeding tracker for Cookie and Lily. Tap a pet’s button after filling their bowl, and everyone can see whether that meal is covered.
 
+## Clone the repository
+
+Use a GitHub account with access to this private repository. With Git installed, run these commands in a terminal and sign in if prompted.
+
+```sh
+git clone https://github.com/rbrudner0/cookies-kitchen.git
+cd cookies-kitchen
+```
+
+You can also choose **Code → Download ZIP** on GitHub. Unzip the download and open a terminal in the folder containing `app.py`.
+
 ## Try it on localhost
 
-On GitHub, choose **Code → Download ZIP** and unzip it. Open a terminal in the folder containing `app.py`. You need Python 3.9+ and system time zone data. There are no packages to install.
+You need Python 3.9+ and system time zone data. There are no packages to install. Run this command to limit access to the current computer.
 
 ```sh
 COOKIE_HOST=127.0.0.1 python3 app.py
@@ -78,3 +89,7 @@ Keep ports `8765` and `8443` on your home network and keep Caddy’s data direct
 ```sh
 python3 -m unittest
 ```
+
+## License
+
+[MIT License](LICENSE)
