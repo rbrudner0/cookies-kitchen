@@ -90,6 +90,10 @@ Keep ports `8765` and `8443` on your home network and keep Caddy’s data direct
 python3 -m unittest
 ```
 
+## Contributing
+
+This repository does not accept external contributions, pull requests, pushes, or issues.
+
 ## License
 
 [MIT License](LICENSE)
