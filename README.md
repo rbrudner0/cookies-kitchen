@@ -67,7 +67,13 @@ Install [Caddy 2](https://caddyserver.com/docs/install) on the home server to pr
    COOKIE_HTTPS_HOST=kitchen.local caddy run --config Caddyfile
    ```
 
-3. On the server, run `caddy environ | grep '^caddy.AppDataDir='` as the same user. Transfer only `pki/authorities/local/root.crt` from that directory to the devices you use for Admin. Install and trust that certificate, then open `https://kitchen.local:8443` using your chosen name or IP. On iPad, [enable full trust in Certificate Trust Settings](https://support.apple.com/en-us/102390) after installing the certificate. The Echo Show needs no certificate for its existing HTTP bookmark.
+3. On the server, run this command as the same user to find Caddy’s data directory:
+
+   ```sh
+   caddy environ | grep '^caddy.AppDataDir='
+   ```
+
+   Transfer only `pki/authorities/local/root.crt` from that directory to the devices you use for Admin. Install and trust that certificate, then open `https://kitchen.local:8443` using your chosen name or IP. On iPad, [enable full trust in Certificate Trust Settings](https://support.apple.com/en-us/102390) after installing the certificate. The Echo Show needs no certificate for its existing HTTP bookmark.
 
 Keep ports `8765` and `8443` on your home network and keep Caddy’s data directory private. To return to the original setup, stop both processes and run `python3 app.py`.
 
