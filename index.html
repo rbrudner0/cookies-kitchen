@@ -218,7 +218,7 @@ li .correction{color:#964c23}
 <button class="primary" id="recoverSubmit">Reset password</button>
 </form>
 <div id="recoveryResult" hidden>
-<p id="recoveryIntro">Save this new recovery code in your password manager. Any previous code no longer works.</p>
+<p id="recoveryIntro">Save this new recovery code in your password manager. Copy it before switching tabs or apps—locking this page hides the code. Any previous code no longer works.</p>
 <div id="recoveryCodeDisplay" class="code-box" tabindex="0"></div>
 <button type="button" id="copyNewCode">Copy recovery code</button>
 <button type="button" id="doneRecovery" class="primary">Done</button>
@@ -483,7 +483,7 @@ li .correction{color:#964c23}
     return;
    }
    closePanel();
-   put('recoveryIntro','Password updated. Save this new recovery code in your password manager.');
+   put('recoveryIntro','Password updated. Copy this new recovery code before switching tabs or apps—locking this page hides it.');
    put('recoveryCodeDisplay',data.recoveryCode);
    openPanel('recoveryResult','Save new recovery code');
   });
@@ -501,7 +501,7 @@ li .correction{color:#964c23}
     return;
    }
    closePanel();
-   put('recoveryIntro','Save this new recovery code in your password manager. Any previous code no longer works.');
+   put('recoveryIntro','Copy this new recovery code before switching tabs or apps—locking this page hides it. Any previous code no longer works.');
    put('recoveryCodeDisplay',data.recoveryCode);
    openPanel('recoveryResult','New recovery code');
   });

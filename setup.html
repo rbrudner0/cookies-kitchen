@@ -12,9 +12,9 @@ h1{margin:16px 0 8px;font:700 38px/1.1 Georgia,serif;letter-spacing:-.035em}
 p{margin:8px 0 20px;color:#736458}
 a{color:#236454}
 label{display:block;margin-top:14px;font-weight:600}
-input,select,button{width:100%;min-height:44px;padding:10px 12px;font:inherit;border-radius:10px}
+input,select,button,.btn-link{width:100%;min-height:44px;padding:10px 12px;font:inherit;border-radius:10px;display:block;text-align:center;text-decoration:none}
 input,select{margin-top:5px;border:1px solid #bcad9b;background:white;color:inherit}
-button{margin-top:20px;border:0;background:#236454;color:white;font-weight:700;cursor:pointer}
+button,.btn-link{margin-top:20px;border:0;background:#236454;color:white;font-weight:700;cursor:pointer}
 button.secondary{margin-top:10px;border:1px solid #bcad9b;background:#fffdf8;color:#392d26;font-weight:600}
 button:disabled{opacity:.65;cursor:default}
 .toggle{display:flex;align-items:center;gap:10px;margin-top:16px;font-weight:600}
@@ -72,7 +72,7 @@ button:disabled{opacity:.65;cursor:default}
     <p>Store this one-time code in your password manager. You’ll need it if you forget your Admin password.</p>
     <div id="recoveryCode" class="code-box" tabindex="0"></div>
     <button id="copyRecovery" type="button" class="secondary">Copy recovery code</button>
-    <a href="/"><button type="button">Continue to Cookie’s Kitchen</button></a>
+    <a class="btn-link" href="/">Continue to Cookie’s Kitchen</a>
     <p id="copyStatus" class="note" role="status" hidden></p>
   </section>
   <p id="problem" role="alert" hidden></p>

@@ -404,8 +404,8 @@ def enroll_admin(password, time_zone, ntfy_on=True, ntfy_topic=None):
                     (start.isoformat(), pet, start.timestamp(), end.timestamp()))
         db.execute("INSERT OR REPLACE INTO settings VALUES ('time_zone',?)", (zone.key,))
         db.execute("INSERT OR REPLACE INTO settings VALUES ('ntfy_enabled',?)", ('1' if ntfy_on else '0',))
-    if validated_topic is not None:
-        write_setting('NTFY_TOPIC', validated_topic)
+        if validated_topic is not None:
+            write_setting('NTFY_TOPIC', validated_topic)
     return recovery_code
 
 
@@ -582,7 +582,7 @@ class Handler(BaseHTTPRequestHandler):
         action = self.headers.get('X-Cookie-Action')
         parts = self.path.split('/')
         try:
-            max_size = 4096 if self.path == '/admin/recover' else 1024
+            max_size = 8192 if self.path == '/admin/recover' else 1024
             size = int(self.headers.get('Content-Length', '0'))
             if not 0 < size <= max_size:
                 raise ValueError

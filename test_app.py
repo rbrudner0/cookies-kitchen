@@ -419,3 +419,9 @@ class Meals(unittest.TestCase):
         self.assertIn('# comment', content)
         self.assertIn('OTHER=1', content)
         self.assertEqual(app.read_topic(), 'new-topic')
+
+    @patch.dict(app.os.environ, COOKIE_TZ='')
+    def test_enroll_rolls_back_if_topic_write_fails(self):
+        with patch('app.write_setting', side_effect=OSError('disk full')):
+            self.assertRaises(OSError, app.enroll_admin, 'valid admin password', 'UTC', True, 'new-topic')
+        self.assertFalse(app.admin_configured())
