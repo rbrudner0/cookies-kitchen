@@ -4,7 +4,7 @@ A shared feeding tracker for Cookie and Lily. Tap a pet’s button after filling
 
 ## Clone the repository
 
-Use a GitHub account with access to this private repository. With Git installed, run these commands in a terminal and sign in if prompted.
+With Git installed, run these commands in a terminal:
 
 ```sh
 git clone https://github.com/rbrudner0/cookies-kitchen.git
