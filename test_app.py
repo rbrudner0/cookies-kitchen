@@ -272,8 +272,8 @@ class Meals(unittest.TestCase):
         zones = ['UTC', 'Pacific/Kiritimati']
         with ThreadPoolExecutor(2) as pool:
             completed = list(pool.map(app.enroll_admin, passwords, zones))
-        self.assertEqual(completed.count(True), 1)
-        winner = completed.index(True)
+        self.assertEqual(sum(bool(code) for code in completed), 1)
+        winner = next(i for i, code in enumerate(completed) if code)
         self.assertEqual(app.login('127.0.0.1', passwords[winner])[0], 200)
         self.assertTrue(app.status()['slot'].endswith(['+00:00', '+14:00'][winner]))
 
@@ -304,3 +304,118 @@ class Meals(unittest.TestCase):
             self.assertTrue(app.read_topic())
             app.os.environ['COOKIE_TZ'] = 'UTC'
             self.assertEqual(app.configured_zone().key, 'UTC')
+
+    @patch.dict(app.os.environ, COOKIE_TZ='')
+    def test_recovery_code_reset_and_rotation(self):
+        from io import BytesIO
+        import json
+        from unittest.mock import Mock
+
+        def post(path, body, token=''):
+            payload = json.dumps(body).encode() if isinstance(body, dict) else body.encode()
+            headers = (f'POST {path} HTTP/1.0\r\nX-Cookie-Action: admin\r\n'
+                       f'Host: localhost:8765\r\nX-Admin-Token: {token}\r\n'
+                       f'Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n')
+            sock = Mock()
+            sock.makefile.return_value = BytesIO(headers.encode() + payload)
+            out = BytesIO()
+            sock.sendall.side_effect = out.write
+            app.Handler(sock, ('127.0.0.1', 1234), SimpleNamespace(server_port=8765))
+            head, data = out.getvalue().split(b'\r\n\r\n', 1)
+            return int(head.split()[1]), json.loads(data)
+
+        original_pw = 'initial admin password'
+        code = app.enroll_admin(original_pw, 'UTC')
+        self.assertRegex(code, r'^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$')
+        with sqlite3.connect(app.DB) as db:
+            rec_salt, rec_digest = db.execute(
+                'SELECT recovery_salt,recovery_digest FROM admin WHERE id=1'
+            ).fetchone()
+        self.assertEqual(len(rec_salt), 16)
+        self.assertNotEqual(rec_digest, code.encode())
+
+        token = post('/admin/login', original_pw)[1]['token']
+        self.assertEqual(post('/admin/recover', {'recoveryCode': 'BAD-CODE', 'newPassword': 'new admin password'})[0], 401)
+        self.assertEqual(post('/admin/recover', {'recoveryCode': code, 'newPassword': 'short'})[0], 400)
+
+        # Lowercase without hyphens works and rotates the recovery code.
+        status_code, rotated = post('/admin/recover', {
+            'recoveryCode': code.lower().replace('-', ''),
+            'newPassword': 'new admin password',
+        })
+        self.assertEqual(status_code, 200)
+        new_code = rotated['recoveryCode']
+        self.assertNotEqual(new_code, code)
+
+        # Old session and old password and old recovery code are invalidated.
+        self.assertEqual(post('/admin/log/cookie', 'latest', token=token)[0], 401)
+        self.assertEqual(post('/admin/login', original_pw)[0], 401)
+        self.assertEqual(post('/admin/recover', {'recoveryCode': code, 'newPassword': 'another password'})[0], 401)
+
+        # New password works and authenticated admin can regenerate a new recovery code.
+        new_token = post('/admin/login', 'new admin password')[1]['token']
+        self.assertEqual(post('/admin/recovery-code', 'rotate')[0], 401)
+        status_code, regen = post('/admin/recovery-code', 'rotate', token=new_token)
+        self.assertEqual(status_code, 200)
+        self.assertNotEqual(regen['recoveryCode'], new_code)
+        self.assertEqual(post('/admin/recover', {'recoveryCode': new_code, 'newPassword': 'third password'})[0], 401)
+
+        # Legacy admin rows without recovery columns return a helpful 400.
+        app.set_password('cli reset password', with_recovery=False)
+        self.assertEqual(post('/admin/recover', {'recoveryCode': regen['recoveryCode'], 'newPassword': 'fourth password'})[0], 400)
+
+    @patch.dict(app.os.environ, COOKIE_TZ='')
+    def test_ntfy_setup_test_and_toggle(self):
+        from io import BytesIO
+        import json
+        from unittest.mock import Mock
+
+        def request(path, body=None, host='localhost:8765', origin='http://localhost:8765',
+                    peer='127.0.0.1'):
+            method = 'GET' if body is None else 'POST'
+            payload = b'' if body is None else json.dumps(body).encode()
+            header = (f'{method} {path} HTTP/1.0\r\nHost: {host}\r\nOrigin: {origin}\r\n'
+                      f'Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n')
+            sock = Mock()
+            sock.makefile.return_value = BytesIO(header.encode() + payload)
+            output = BytesIO()
+            sock.sendall.side_effect = output.write
+            app.Handler(sock, (peer, 1234), SimpleNamespace(server_port=8765))
+            head, data = output.getvalue().split(b'\r\n\r\n', 1)
+            return int(head.split()[1]), data
+
+        setup_info = json.loads(request('/setup/time-zones')[1])
+        self.assertEqual(setup_info['ntfyTopic'], app.read_topic())
+        self.assertTrue(setup_info['ntfyEnabled'])
+
+        # Test notification requires local browser, valid origin, and valid topic.
+        self.assertEqual(request('/setup/test-ntfy', {'topic': 'my-test-topic'}, peer='192.0.2.10')[0], 404)
+        self.assertEqual(request('/setup/test-ntfy', {'topic': 'my-test-topic'}, origin='null')[0], 403)
+        self.assertEqual(request('/setup/test-ntfy', {'topic': 'bad/topic'})[0], 400)
+        with patch('app.urllib.request.urlopen') as post:
+            post.return_value.__enter__.return_value.status = 200
+            self.assertEqual(request('/setup/test-ntfy', {'topic': 'my-test-topic'})[0], 200)
+            req = post.call_args.args[0]
+            self.assertEqual(req.full_url, 'https://ntfy.sh/my-test-topic')
+
+        # Disabling ntfy skips delivery and exposes ntfyEnabled=False in status.
+        self.assertEqual(request('/setup', {
+            'timeZone': 'UTC',
+            'password': 'valid setup password',
+            'ntfyEnabled': False,
+        })[0], 201)
+        self.assertFalse(app.status()['ntfyEnabled'])
+        app.status(app.status()['slot'])
+        with patch('app.publish') as send:
+            app.deliver()
+            send.assert_not_called()
+
+    def test_write_setting_replaces_single_entry(self):
+        app.ENV_FILE.write_text('# comment\nOTHER=1\nNTFY_TOPIC=old-topic\n')
+        app.write_setting('NTFY_TOPIC', 'new-topic')
+        content = app.ENV_FILE.read_text()
+        self.assertEqual(content.count('NTFY_TOPIC='), 1)
+        self.assertIn('NTFY_TOPIC=new-topic', content)
+        self.assertIn('# comment', content)
+        self.assertIn('OTHER=1', content)
+        self.assertEqual(app.read_topic(), 'new-topic')

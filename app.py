@@ -50,9 +50,47 @@ def read_setting(name):
     return value
 
 
+def write_setting(name, value):
+    lines = []
+    found = False
+    if ENV_FILE.exists():
+        with ENV_FILE.open(encoding='utf-8') as config:
+            for line in config:
+                key, sep, _ = line.partition('=')
+                if sep and key.strip() == name:
+                    if not found:
+                        lines.append(f'{name}={value}\n')
+                        found = True
+                    continue
+                lines.append(line)
+    if not found:
+        if lines and not lines[-1].endswith('\n'):
+            lines[-1] += '\n'
+        lines.append(f'{name}={value}\n')
+    tmp = ENV_FILE.with_name(f'.{ENV_FILE.name}.{secrets.token_hex(6)}.tmp')
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as out:
+            out.writelines(lines)
+        os.replace(tmp, ENV_FILE)
+    except Exception:
+        if tmp.exists():
+            tmp.unlink()
+        raise
+
+
 def read_topic():
     value = read_setting('NTFY_TOPIC')
     return validate_topic(value) if value is not None else None
+
+
+def ntfy_enabled(db=None):
+    if db is not None:
+        row = db.execute("SELECT value FROM settings WHERE key='ntfy_enabled'").fetchone()
+        return row[0] != '0' if row else True
+    with closing(sqlite3.connect(DB)) as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key='ntfy_enabled'").fetchone()
+        return row[0] != '0' if row else True
 
 
 def configured_zone():
@@ -93,7 +131,13 @@ def setup():
                           SELECT 'cookie', slot, fed, sent FROM old_meals ORDER BY fed""")
             db.execute('DROP TABLE old_meals')
         db.execute("""CREATE TABLE IF NOT EXISTS admin (
-                      id INTEGER PRIMARY KEY CHECK(id=1), salt BLOB, digest BLOB)""")
+                      id INTEGER PRIMARY KEY CHECK(id=1), salt BLOB, digest BLOB,
+                      recovery_salt BLOB, recovery_digest BLOB)""")
+        admin_columns = {row[1] for row in db.execute('PRAGMA table_info(admin)')}
+        if 'recovery_salt' not in admin_columns:
+            db.execute('ALTER TABLE admin ADD COLUMN recovery_salt BLOB')
+        if 'recovery_digest' not in admin_columns:
+            db.execute('ALTER TABLE admin ADD COLUMN recovery_digest BLOB')
         db.execute("""CREATE TABLE IF NOT EXISTS settings (
                       key TEXT PRIMARY KEY, value TEXT NOT NULL)""")
 
@@ -147,7 +191,8 @@ def status(requested=None, pet='cookie', undo=None):
         # Preserve the original Cookie-only status fields for older clients.
         return dict(slot=slot, meal=meal(start), date=now.strftime('%A, %B %d').replace(' 0', ' '),
                     next=clock(end), seconds=int(end.timestamp() - now.timestamp()) + 1,
-                    pets=pets, fed=pets['cookie']['fed'], sent=pets['cookie']['sent'])
+                    pets=pets, fed=pets['cookie']['fed'], sent=pets['cookie']['sent'],
+                    ntfyEnabled=ntfy_enabled(db))
 
 
 def history(pet, before=2**63-1):
@@ -167,20 +212,29 @@ def history(pet, before=2**63-1):
     return dict(entries=entries, before=rows[PAGE_SIZE-1][0] if len(rows) > PAGE_SIZE else None)
 
 
-def publish(message, pet):
-    topic = read_topic()
-    if not topic:
-        raise ValueError('Missing NTFY_TOPIC in .env.local')
+def publish_to(topic, message, title, tags=''):
+    topic = validate_topic(topic)
     url = 'https://ntfy.sh/' + topic
-    req = urllib.request.Request(url, data=message.encode(),
-                                 headers={'Title': pet.title() + ' Fed!', 'Tags': PETS[pet]})
+    headers = {'Title': title}
+    if tags:
+        headers['Tags'] = tags
+    req = urllib.request.Request(url, data=message.encode(), headers=headers)
     with urllib.request.urlopen(req, timeout=8) as response:
         if response.status != 200:
             raise OSError('Publish failed')
 
 
+def publish(message, pet):
+    topic = read_topic()
+    if not topic:
+        raise ValueError('Missing NTFY_TOPIC in .env.local')
+    publish_to(topic, message, pet.title() + ' Fed!', PETS[pet])
+
+
 def deliver():
     with closing(sqlite3.connect(DB)) as db:
+        if not ntfy_enabled(db):
+            return
         zone = household_zone(db)
         rows = db.execute('SELECT id,pet,fed FROM meals WHERE sent=0 AND undone IS NULL ORDER BY fed').fetchall()
         for ident, pet, stamp in rows:
@@ -224,9 +278,85 @@ def password_record(password):
     return salt, digest(password, salt)
 
 
-def set_password(password):
+def generate_recovery_code():
+    raw = secrets.token_hex(8).upper()
+    return '-'.join(raw[i:i + 4] for i in range(0, 16, 4))
+
+
+def normalize_recovery_code(value):
+    if not isinstance(value, str):
+        raise ValueError('Enter your recovery code.')
+    cleaned = re.sub(r'[\s-]+', '', value).upper()
+    if not cleaned or len(cleaned) > 64:
+        raise ValueError('Enter your recovery code.')
+    return cleaned
+
+
+def recovery_record(code):
+    normalized = normalize_recovery_code(code)
+    salt = secrets.token_bytes(16)
+    return salt, digest(normalized, salt)
+
+
+def set_password(password, with_recovery=False):
+    pw_salt, pw_digest = password_record(password)
+    code = generate_recovery_code() if with_recovery else None
+    rec_salt, rec_digest = recovery_record(code) if code else (None, None)
     with closing(sqlite3.connect(DB)) as db, db:
-        db.execute('INSERT OR REPLACE INTO admin VALUES (1,?,?)', password_record(password))
+        db.execute(
+            'INSERT OR REPLACE INTO admin(id,salt,digest,recovery_salt,recovery_digest) VALUES (1,?,?,?,?)',
+            (pw_salt, pw_digest, rec_salt, rec_digest),
+        )
+    return code
+
+
+def regenerate_recovery_code():
+    code = generate_recovery_code()
+    rec_salt, rec_digest = recovery_record(code)
+    with closing(sqlite3.connect(DB)) as db, db:
+        change = db.execute('UPDATE admin SET recovery_salt=?, recovery_digest=? WHERE id=1',
+                            (rec_salt, rec_digest))
+        if not change.rowcount:
+            return None
+    return code
+
+
+def reset_password_with_recovery(address, code, new_password):
+    with auth_lock, closing(sqlite3.connect(DB)) as db:
+        now = time.monotonic()
+        for cache in (failures, sessions):
+            for key in list(cache):
+                if cache[key][0] <= now:
+                    del cache[key]
+        until, attempts = failures.get(address, (now + 60, 0))
+        if attempts >= 5:
+            return 429, {'error': 'Too many attempts. Try again in a minute.'}
+        row = db.execute('SELECT recovery_salt,recovery_digest FROM admin WHERE id=1').fetchone()
+        if not row:
+            return 503, {'error': 'Open Cookie’s Kitchen on the server and select Set up Admin.'}
+        if not row[0] or not row[1]:
+            return 400, {'error': 'No recovery code is set. Reset the password on the server using --set-admin-password.'}
+        try:
+            normalized = normalize_recovery_code(code)
+        except ValueError as exc:
+            return 400, {'error': str(exc)}
+        if not hmac.compare_digest(digest(normalized, row[0]), row[1]):
+            failures[address] = (until, attempts + 1)
+            return 401, {'error': 'Incorrect recovery code.'}
+        try:
+            pw_salt, pw_digest = password_record(new_password)
+        except ValueError as exc:
+            return 400, {'error': str(exc)}
+        new_code = generate_recovery_code()
+        rec_salt, rec_digest = recovery_record(new_code)
+        with db:
+            db.execute(
+                'UPDATE admin SET salt=?, digest=?, recovery_salt=?, recovery_digest=? WHERE id=1',
+                (pw_salt, pw_digest, rec_salt, rec_digest),
+            )
+        failures.pop(address, None)
+        sessions.clear()
+        return 200, {'recoveryCode': new_code}
 
 
 def admin_configured():
@@ -234,7 +364,7 @@ def admin_configured():
         return db.execute('SELECT 1 FROM admin WHERE id=1').fetchone() is not None
 
 
-def enroll_admin(password, time_zone):
+def enroll_admin(password, time_zone, ntfy_on=True, ntfy_topic=None):
     if not isinstance(time_zone, str) or not time_zone or len(time_zone) > 128:
         raise ValueError('Choose a time zone.')
     if os.getenv('COOKIE_TZ') and time_zone != ZONE.key:
@@ -243,12 +373,25 @@ def enroll_admin(password, time_zone):
         zone = ZoneInfo(time_zone)
     except (ZoneInfoNotFoundError, ValueError):
         raise ValueError('Choose a time zone from the list.') from None
+    if not isinstance(ntfy_on, bool):
+        raise ValueError('Invalid ntfy setting.')
+    validated_topic = None
+    if ntfy_topic is not None:
+        if not isinstance(ntfy_topic, str):
+            raise ValueError('Invalid NTFY_TOPIC.')
+        validated_topic = validate_topic(ntfy_topic.strip())
+    pw_salt, pw_digest = password_record(password)
+    recovery_code = generate_recovery_code()
+    rec_salt, rec_digest = recovery_record(recovery_code)
 
     with closing(sqlite3.connect(DB)) as db, db:
         db.execute('BEGIN IMMEDIATE')
         if db.execute('SELECT 1 FROM admin WHERE id=1').fetchone():
-            return False
-        db.execute('INSERT INTO admin VALUES (1,?,?)', password_record(password))
+            return None
+        db.execute(
+            'INSERT INTO admin(id,salt,digest,recovery_salt,recovery_digest) VALUES (1,?,?,?,?)',
+            (pw_salt, pw_digest, rec_salt, rec_digest),
+        )
         # Meals can be logged before setup. Keep the latest active feeding in
         # the selected window checked, preserving the original ID and alert state.
         if zone != household_zone(db):
@@ -260,7 +403,10 @@ def enroll_admin(password, time_zone):
                     ORDER BY fed DESC, id DESC LIMIT 1)""",
                     (start.isoformat(), pet, start.timestamp(), end.timestamp()))
         db.execute("INSERT OR REPLACE INTO settings VALUES ('time_zone',?)", (zone.key,))
-        return True
+        db.execute("INSERT OR REPLACE INTO settings VALUES ('ntfy_enabled',?)", ('1' if ntfy_on else '0',))
+    if validated_topic is not None:
+        write_setting('NTFY_TOPIC', validated_topic)
+    return recovery_code
 
 
 def login(address, password):
@@ -351,19 +497,62 @@ class Handler(BaseHTTPRequestHandler):
             locked = bool(os.getenv('COOKIE_TZ'))
             configured = locked or bool(read_setting('COOKIE_TZ'))
             self.reply({'timeZones': sorted(available_timezones() | {ZONE.key}),
-                        'default': ZONE.key if configured else None, 'locked': locked})
+                        'default': ZONE.key if configured else None, 'locked': locked,
+                        'ntfyTopic': read_topic() or '', 'ntfyEnabled': ntfy_enabled()})
         else:
             self.send_error(404)
 
-    def post_setup(self):
+    def check_local_setup_post(self):
         if not self.local_browser():
-            return self.send_error(404)
+            self.send_error(404)
+            return False
         origin = 'http://' + self.headers['Host']
         if (self.headers.get_all('Origin') != [origin]
                 or self.headers.get_content_type() != 'application/json'):
-            return self.reply({'error': 'Open the setup page on the server.'}, 403)
+            self.reply({'error': 'Open the setup page on the server.'}, 403)
+            return False
         if admin_configured():
-            return self.reply({'error': 'Admin has already been set up.'}, 409)
+            self.reply({'error': 'Admin has already been set up.'}, 409)
+            return False
+        return True
+
+    def post_test_ntfy(self):
+        if not self.check_local_setup_post():
+            return
+        with auth_lock:
+            now = time.monotonic()
+            key = ('ntfy', self.client_address[0])
+            until, attempts = failures.get(key, (now + 60, 0))
+            if until <= now:
+                until, attempts = now + 60, 0
+            if attempts >= 5:
+                return self.reply({'error': 'Too many test alerts. Try again in a minute.'}, 429)
+            failures[key] = (until, attempts + 1)
+        try:
+            size = int(self.headers.get('Content-Length', '0'))
+            if not 0 < size <= 1024:
+                raise ValueError('Invalid test request.')
+            data = json.loads(self.rfile.read(size).decode())
+            if not isinstance(data, dict):
+                raise ValueError('Invalid test request.')
+            topic = data.get('topic')
+            if not isinstance(topic, str):
+                raise ValueError('Enter a valid ntfy topic.')
+            topic = validate_topic(topic.strip())
+        except (json.JSONDecodeError, UnicodeError):
+            return self.reply({'error': 'Invalid test request.'}, 400)
+        except ValueError as exc:
+            return self.reply({'error': str(exc)}, 400)
+        try:
+            publish_to(topic, 'Test alert from Cookie’s Kitchen. Phone notifications are working.',
+                       'Cookie’s Kitchen Test', 'white_check_mark')
+        except Exception:
+            return self.reply({'error': 'Could not send test notification. Check your connection and topic.'}, 502)
+        self.reply({'ok': True})
+
+    def post_setup(self):
+        if not self.check_local_setup_post():
+            return
         try:
             size = int(self.headers.get('Content-Length', '0'))
             if not 0 < size <= 8192:
@@ -371,25 +560,31 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size).decode())
             if not isinstance(data, dict):
                 raise ValueError('Invalid setup request.')
-            created = enroll_admin(data.get('password'), data.get('timeZone'))
+            ntfy_on = data.get('ntfyEnabled', True)
+            ntfy_topic = data.get('ntfyTopic') if ntfy_on else None
+            recovery_code = enroll_admin(data.get('password'), data.get('timeZone'),
+                                         ntfy_on=ntfy_on, ntfy_topic=ntfy_topic)
         except (json.JSONDecodeError, UnicodeError):
             return self.reply({'error': 'Invalid setup request.'}, 400)
         except ValueError as exc:
             return self.reply({'error': str(exc)}, 400)
-        if not created:
+        if not recovery_code:
             return self.reply({'error': 'Admin has already been set up.'}, 409)
-        self.reply({}, 201)
+        self.reply({'recoveryCode': recovery_code}, 201)
 
     def do_POST(self):
         if self.path == '/setup':
             return self.post_setup()
+        if self.path == '/setup/test-ntfy':
+            return self.post_test_ntfy()
         if self.path.startswith('/admin/') and not self.admin_allowed():
             return self.reply({'error': 'Open Cookie’s Kitchen on the server or use its HTTPS address.'}, 403)
         action = self.headers.get('X-Cookie-Action')
         parts = self.path.split('/')
         try:
+            max_size = 4096 if self.path == '/admin/recover' else 1024
             size = int(self.headers.get('Content-Length', '0'))
-            if not 0 < size <= 1024:
+            if not 0 < size <= max_size:
                 raise ValueError
             body = self.rfile.read(size).decode()
             if action == 'feed' and self.path in ('/feed', '/feed/cookie', '/feed/lily'):
@@ -399,6 +594,17 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/admin/login':
                 code, result = login(self.login_address(), body)
                 return self.reply(result, code)
+            if self.path == '/admin/recover':
+                try:
+                    data = json.loads(body)
+                except json.JSONDecodeError:
+                    return self.reply({'error': 'Invalid recovery request.'}, 400)
+                if not isinstance(data, dict):
+                    return self.reply({'error': 'Invalid recovery request.'}, 400)
+                code, result = reset_password_with_recovery(
+                    self.login_address(), data.get('recoveryCode'), data.get('newPassword')
+                )
+                return self.reply(result, code)
             token = self.headers.get('X-Admin-Token', '')
             if self.path == '/admin/logout':
                 with auth_lock:
@@ -406,6 +612,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply({})
             if not authorized(token):
                 return self.reply({'error': 'Unlock Admin again.'}, 401)
+            if self.path == '/admin/recovery-code':
+                code = regenerate_recovery_code()
+                if not code:
+                    return self.reply({'error': 'Admin is not set up.'}, 503)
+                return self.reply({'recoveryCode': code})
             if len(parts) != 4 or parts[3] not in PETS:
                 return self.send_error(404)
             if parts[2] == 'log' and body == 'latest':
@@ -441,9 +652,11 @@ if __name__ == '__main__':
         if password != getpass.getpass('Confirm password: '):
             raise SystemExit('Passwords did not match. No password changed.')
         try:
-            set_password(password)
+            recovery_code = set_password(password, with_recovery=True)
         except ValueError as exc:
             raise SystemExit(str(exc))
+        print('Admin password updated.')
+        print('New recovery code (save this in your password manager): ' + recovery_code)
         raise SystemExit(0)
     address = ('127.0.0.1', 8766) if args.behind_caddy else (os.getenv('COOKIE_HOST', ''), 8765)
     server = ThreadingHTTPServer(address, Handler)

@@ -15,7 +15,17 @@ label{display:block;margin-top:14px;font-weight:600}
 input,select,button{width:100%;min-height:44px;padding:10px 12px;font:inherit;border-radius:10px}
 input,select{margin-top:5px;border:1px solid #bcad9b;background:white;color:inherit}
 button{margin-top:20px;border:0;background:#236454;color:white;font-weight:700;cursor:pointer}
+button.secondary{margin-top:10px;border:1px solid #bcad9b;background:#fffdf8;color:#392d26;font-weight:600}
 button:disabled{opacity:.65;cursor:default}
+.toggle{display:flex;align-items:center;gap:10px;margin-top:16px;font-weight:600}
+.toggle input{width:20px;height:20px;min-height:auto;margin:0;flex:none}
+.ntfy-box{margin-top:18px;padding-top:16px;border-top:1px solid #e8ddce}
+.ntfy-box h2{margin:0 0 6px;font:700 22px/1.2 Georgia,serif}
+.row{display:flex;gap:8px;margin-top:8px}
+.row button{margin-top:0;width:auto;flex:1}
+.subscribe{display:inline-block;margin-top:8px;font-size:15px}
+.note{margin:8px 0 0;font-size:15px;color:#236454}
+.code-box{margin:16px 0;padding:16px;border:1px solid #bcad9b;border-radius:12px;background:#fcf7ee;text-align:center;font:700 22px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;user-select:all}
 :focus-visible{outline:3px solid #bc682b;outline-offset:2px}
 #problem{color:#963816;margin:12px 0 0}
 </style>
@@ -35,8 +45,36 @@ button:disabled{opacity:.65;cursor:default}
     <small id="passwordHint">Use at least 12 characters and save it in your password manager.</small>
     <label for="confirm">Confirm password</label>
     <input id="confirm" type="password" minlength="12" autocomplete="new-password" required>
+    <div class="ntfy-box">
+      <h2>Phone alerts (ntfy)</h2>
+      <p>Get notified on your phone when Cookie or Lily is fed.</p>
+      <label class="toggle" for="ntfyEnabled">
+        <input id="ntfyEnabled" type="checkbox" checked>
+        <span>Enable ntfy phone alerts</span>
+      </label>
+      <div id="ntfyControls">
+        <label for="ntfyTopic">ntfy topic</label>
+        <input id="ntfyTopic" type="text" maxlength="64" pattern="[A-Za-z0-9_-]{1,64}" autocomplete="off"
+               aria-describedby="topicHint">
+        <small id="topicHint">Use 1–64 letters, digits, underscores, or hyphens. Keep this topic private.</small>
+        <div class="row">
+          <button id="copyTopic" type="button" class="secondary">Copy topic</button>
+          <button id="testNtfy" type="button" class="secondary">Send test alert</button>
+        </div>
+        <a id="subscribeLink" class="subscribe" href="https://ntfy.sh" target="_blank" rel="noopener noreferrer">Open subscribe page on ntfy.sh</a>
+        <p id="ntfyStatus" class="note" role="status" hidden></p>
+      </div>
+    </div>
     <button id="submit" disabled>Save setup</button>
   </form>
+  <section id="done" hidden>
+    <h2>Save your recovery code</h2>
+    <p>Store this one-time code in your password manager. You’ll need it if you forget your Admin password.</p>
+    <div id="recoveryCode" class="code-box" tabindex="0"></div>
+    <button id="copyRecovery" type="button" class="secondary">Copy recovery code</button>
+    <a href="/"><button type="button">Continue to Cookie’s Kitchen</button></a>
+    <p id="copyStatus" class="note" role="status" hidden></p>
+  </section>
   <p id="problem" role="alert" hidden></p>
 </main>
 <script>
@@ -44,12 +82,53 @@ const form = document.getElementById('setup');
 const zone = document.getElementById('timeZone');
 const password = document.getElementById('password');
 const confirmPassword = document.getElementById('confirm');
+const ntfyEnabled = document.getElementById('ntfyEnabled');
+const ntfyControls = document.getElementById('ntfyControls');
+const ntfyTopic = document.getElementById('ntfyTopic');
+const copyTopic = document.getElementById('copyTopic');
+const testNtfy = document.getElementById('testNtfy');
+const subscribeLink = document.getElementById('subscribeLink');
+const ntfyStatus = document.getElementById('ntfyStatus');
+const done = document.getElementById('done');
+const recoveryCode = document.getElementById('recoveryCode');
+const copyRecovery = document.getElementById('copyRecovery');
+const copyStatus = document.getElementById('copyStatus');
 const submit = document.getElementById('submit');
 const problem = document.getElementById('problem');
 
 function showProblem(text) {
   problem.textContent = text;
   problem.hidden = !text;
+}
+
+function showStatus(node, text, isError) {
+  node.textContent = text;
+  node.style.color = isError ? '#963816' : '#236454';
+  node.hidden = !text;
+}
+
+function updateSubscribeLink() {
+  const topic = ntfyTopic.value.trim();
+  const valid = /^[A-Za-z0-9_-]{1,64}$/.test(topic);
+  subscribeLink.href = valid ? 'https://ntfy.sh/' + encodeURIComponent(topic) : 'https://ntfy.sh';
+  subscribeLink.hidden = !valid;
+}
+
+function updateNtfyVisibility() {
+  ntfyControls.hidden = !ntfyEnabled.checked;
+  ntfyTopic.required = ntfyEnabled.checked;
+  ntfyTopic.disabled = !ntfyEnabled.checked;
+  testNtfy.disabled = !ntfyEnabled.checked;
+  copyTopic.disabled = !ntfyEnabled.checked;
+}
+
+async function copyText(text, statusNode, label) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showStatus(statusNode, label + ' copied.', false);
+  } catch {
+    showStatus(statusNode, 'Copy manually by selecting the text above.', true);
+  }
 }
 
 async function loadTimeZones() {
@@ -69,11 +148,47 @@ async function loadTimeZones() {
     zone.value = settings.default || (settings.timeZones.includes(browserZone) ? browserZone : 'UTC');
     zone.disabled = settings.locked;
     document.getElementById('zoneNote').hidden = !settings.locked;
+    ntfyEnabled.checked = settings.ntfyEnabled !== false;
+    ntfyTopic.value = settings.ntfyTopic || '';
+    updateNtfyVisibility();
+    updateSubscribeLink();
     submit.disabled = false;
   } catch {
     showProblem('Could not load time zones. Reload this page to try again.');
   }
 }
+
+ntfyEnabled.addEventListener('change', updateNtfyVisibility);
+ntfyTopic.addEventListener('input', updateSubscribeLink);
+copyTopic.addEventListener('click', () => copyText(ntfyTopic.value.trim(), ntfyStatus, 'Topic'));
+copyRecovery.addEventListener('click', () => copyText(recoveryCode.textContent, copyStatus, 'Recovery code'));
+
+testNtfy.addEventListener('click', async function () {
+  showStatus(ntfyStatus, '', false);
+  const topic = ntfyTopic.value.trim();
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(topic)) {
+    showStatus(ntfyStatus, 'Enter a valid ntfy topic first.', true);
+    ntfyTopic.focus();
+    return;
+  }
+  testNtfy.disabled = true;
+  try {
+    const response = await fetch('/setup/test-ntfy', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({topic}),
+    });
+    const data = await response.json();
+    if (response.ok) {
+      showStatus(ntfyStatus, 'Test alert sent. Check the ntfy app on your phone.', false);
+    } else {
+      showStatus(ntfyStatus, data.error || 'Could not send test alert.', true);
+    }
+  } catch {
+    showStatus(ntfyStatus, 'Could not send test alert. Try again.', true);
+  }
+  testNtfy.disabled = !ntfyEnabled.checked;
+});
 
 form.addEventListener('submit', async function (event) {
   event.preventDefault();
@@ -84,16 +199,28 @@ form.addEventListener('submit', async function (event) {
     confirmPassword.focus();
     return;
   }
+  const payload = {
+    password: password.value,
+    timeZone: zone.value,
+    ntfyEnabled: ntfyEnabled.checked,
+  };
+  if (ntfyEnabled.checked) {
+    payload.ntfyTopic = ntfyTopic.value.trim();
+  }
   submit.disabled = true;
   try {
     const response = await fetch('/setup', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({password: password.value, timeZone: zone.value}),
+      body: JSON.stringify(payload),
     });
     if (response.ok) {
+      const data = await response.json();
       form.reset();
-      window.location.replace('/');
+      form.hidden = true;
+      recoveryCode.textContent = data.recoveryCode || '';
+      done.hidden = false;
+      recoveryCode.focus();
       return;
     }
     if (response.status === 409) {
